@@ -51,7 +51,7 @@ def prepare_openinstructmath2_dataset(
     )
 
     # Load the original dataset
-    original_ds = load_dataset("nvidia/OpenMathInstruct-2", split=split)
+    original_ds = load_dataset("csv", data_files="/home/ameliay/RL/nemo_rl/data/hf_datasets/100_records_train_mixed.csv", split="train")
 
     # Split into train and validation sets using HF's train_test_split
     split_ds = original_ds.train_test_split(test_size=test_size, seed=seed)

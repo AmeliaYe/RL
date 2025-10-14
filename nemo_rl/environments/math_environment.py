@@ -57,17 +57,7 @@ def _mute_output():
 @ray.remote  # pragma: no cover
 class HFVerifyWorker:
     def __init__(self) -> None:
-        logging.getLogger("math_verify").setLevel(logging.CRITICAL)
-
-        # Use Latex and plain math extraction from predictions
-        # https://github.com/huggingface/Math-Verify?tab=readme-ov-file#extraction-targets
-        self.verify_func = math_metric(
-            gold_extraction_target=(LatexExtractionConfig(),),
-            pred_extraction_target=(
-                ExprExtractionConfig(),
-                LatexExtractionConfig(),
-            ),
-        )
+        pass
 
     def verify(
         self,
@@ -134,39 +124,34 @@ class MultilingualMultichoiceVerifyWorker:
         ground_truths: list[str],
         return_extracted_answer: bool = False,
     ) -> Union[list[float], tuple[list[float], list[str | None]]]:
-        """Verify the correctness of the predicted responses against the ground truth.
+        """Verify the correctness of RL policy actions against the ground truth.
 
         Args:
-            pred_responses: list[str]. The predicted responses from the LLM.
-            ground_truths: list[str]. The ground truth responses.
+            pred_responses: list[str]. The predicted action phrases from the RL policy model.
+            ground_truths: list[str]. The ground truth action phrases.
+            return_extracted_answer: bool. If True, returns the normalized predicted actions.
 
         Returns:
             Union[list[float], tuple[list[float], list[str | None]]].
             If return_extracted_answer is False, returns only the scores.
-            If return_extracted_answer is True, returns (scores, extracted_answers).
+            If return_extracted_answer is True, returns (scores, normalized_actions).
         """
         results = []
-        extracted_answers: list[str | None] = []
+        normalized_actions: list[str | None] = []
 
         for response, ground_truth in zip(pred_responses, ground_truths):
-            response = answer_parsing.normalize_response(response)
-            extracted_answer = None
-            for answer_regex in answer_parsing.MULTILINGUAL_ANSWER_REGEXES:
-                regex = answer_parsing.MULTILINGUAL_ANSWER_PATTERN_TEMPLATE.format(
-                    answer_regex
-                )
-                match = re.search(regex, response)
-                if match:
-                    extracted_answer = answer_parsing.normalize_extracted_answer(
-                        match.group(1)
-                    )
-                    break
-            score = 1.0 if extracted_answer == ground_truth else 0.0
+            # Normalize both response and ground truth for comparison
+            # Strip whitespace and convert to lowercase for robust matching
+            normalized_response = response.strip().lower()
+            normalized_gt = ground_truth.strip().lower()
+            
+            # Score 1 if the action matches, 0 otherwise
+            score = 1.0 if normalized_response == normalized_gt else 0.0
             results.append(score)
-            extracted_answers.append(extracted_answer)
+            normalized_actions.append(normalized_response)
 
         if return_extracted_answer:
-            return results, extracted_answers
+            return results, normalized_actions
         else:
             return results
 
