@@ -56,18 +56,18 @@ def _mute_output():
 
 @ray.remote  # pragma: no cover
 class HFVerifyWorker:
+    # Valid actions that the model can select
+    VALID_ACTIONS = {
+        "check_transaction_history",
+        "contact_beneficiary",
+        "beneficiary_enrollment_verification",
+        "policy_and_coding_compliance_check",
+        "physician_identity_verification",
+        "none"
+    }
+    
     def __init__(self) -> None:
-        logging.getLogger("math_verify").setLevel(logging.CRITICAL)
-
-        # Use Latex and plain math extraction from predictions
-        # https://github.com/huggingface/Math-Verify?tab=readme-ov-file#extraction-targets
-        self.verify_func = math_metric(
-            gold_extraction_target=(LatexExtractionConfig(),),
-            pred_extraction_target=(
-                ExprExtractionConfig(),
-                LatexExtractionConfig(),
-            ),
-        )
+        pass
 
     def verify(
         self,
@@ -75,47 +75,57 @@ class HFVerifyWorker:
         ground_truths: list[str],
         return_extracted_answer: bool = False,
     ) -> Union[list[float], tuple[list[float], list[str | None]]]:
-        """Verify the correctness of the predicted responses against the ground truth.
+        """Verify the correctness of RL policy actions against the ground truth.
 
         Args:
-            pred_responses: list[str]. The predicted responses from the LLM.
-            ground_truths: list[str]. The ground truth responses.
+            pred_responses: list[str]. The predicted action responses from the RL policy model.
+                Expected format: "...reasoning... <DECISION>action_name</DECISION>"
+            ground_truths: list[str]. The ground truth action names.
+            return_extracted_answer: bool. If True, returns the extracted predicted actions.
 
         Returns:
             Union[list[float], tuple[list[float], list[str | None]]].
             If return_extracted_answer is False, returns only the scores.
-            If return_extracted_answer is True, returns (scores, extracted_answers).
+            If return_extracted_answer is True, returns (scores, extracted_actions).
         """
         results = []
         extracted_answers: list[str | None] = []
+        
+        # Regex pattern to extract action from <DECISION> tags
+        decision_pattern = r'<DECISION>(.*?)</DECISION>'
 
         for response, ground_truth in zip(pred_responses, ground_truths):
             try:
-                ground_truth_parsable = "\\boxed{" + ground_truth + "}"
-                with _mute_output():
-                    ret_score, extracted_answer = self.verify_func(
-                        [ground_truth_parsable], [response]
-                    )
+                # Extract the action from <DECISION> tags
+                match = re.search(decision_pattern, response, re.IGNORECASE)
+                
+                if match:
+                    # Has decision tags: start with 0.1 points
+                    score = 0.1
+                    
+                    # Extract and normalize the action
+                    extracted_action = match.group(1).strip().lower()
+                    
+                    # Check if it's a valid action
+                    if extracted_action in self.VALID_ACTIONS:
+                        # Valid action: upgrade to 0.4 points
+                        score = 0.5
+                        
+                        # Normalize ground truth for comparison
+                        normalized_gt = ground_truth.strip().lower()
+                        
+                        # Correct action: upgrade to 1.0 points
+                        if extracted_action == normalized_gt:
+                            score = 1.0
+                    
+                    results.append(score)
+                    extracted_answers.append(extracted_action)
+                else:
+                    # No decision tag found, no points
+                    results.append(0.0)
+                    extracted_answers.append(None)
 
-                results.append(float(ret_score))
-
-                if return_extracted_answer:
-                    # Make sure the extracted answer is not None and is a list of two elements
-                    assert extracted_answer is not None
-                    assert len(extracted_answer) == 2
-                    extracted_gold, extracted_prediction = extracted_answer
-                    # Get the extracted answer with the same logic as in the HFVerifyWorker
-                    for pred in extracted_prediction:
-                        if any(grader.verify(gold, pred) for gold in extracted_gold):
-                            extracted_answers.append(pred)
-                            break
-                    else:
-                        # If no match is found, means all answers are incorrect, just use the first prediction
-                        extracted_answers.append(extracted_prediction[0][0])
-
-            # It's possible to emit a TimeoutException and that wouldn't be caught since
-            # it actually subclasses from BaseException and math-verify itself does not
-            # to catch it.
+            # Catch any exceptions during extraction
             except (Exception, TimeoutException):
                 results.append(0.0)
                 extracted_answers.append(None)
@@ -370,3 +380,4 @@ class MathEnvironment(EnvironmentInterface[MathEnvironmentMetadata]):
         }
 
         return batch, metrics
+

@@ -99,14 +99,39 @@ def export_model_from_megatron(
     hf_tokenizer_path: str,
     overwrite: bool = False,
 ):
+    # if os.path.exists(output_path) and not overwrite:
+    #     raise FileExistsError(
+    #         f"HF checkpoint already exists at {output_path}. Delete it to run or set overwrite=True."
+    #     )
     if os.path.exists(output_path) and not overwrite:
         raise FileExistsError(
             f"HF checkpoint already exists at {output_path}. Delete it to run or set overwrite=True."
         )
 
+    try:
+        from megatron.bridge.training.model_load_save import (
+            temporary_distributed_context,
+        )
+    except ImportError:
+        raise ImportError("megatron.bridge.training is not available.")
+
     bridge = AutoBridge.from_hf_pretrained(hf_model_name, trust_remote_code=True)
-    megatron_model = bridge.load_megatron_model(input_path)
-    bridge.save_hf_pretrained(megatron_model, output_path)
+    # Export performs on CPU with proper distributed context
+    with temporary_distributed_context(backend="gloo"):
+        # Need to set model parallel cuda manual seed for mamba mixer
+        from megatron.core.tensor_parallel import model_parallel_cuda_manual_seed
+        model_parallel_cuda_manual_seed(0)
+
+        # Load the Megatron model
+        megatron_model = bridge.load_megatron_model(
+            input_path, skip_temp_dist_context=True
+        )
+
+        # Save in HuggingFace format
+        bridge.save_hf_pretrained(megatron_model, output_path)
+
+    # megatron_model = bridge.load_megatron_model(input_path)
+    # bridge.save_hf_pretrained(megatron_model, output_path)
 
     # resetting mcore state
     import megatron.core.rerun_state_machine

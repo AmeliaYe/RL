@@ -16,7 +16,7 @@ import argparse
 import os
 import pprint
 from collections import defaultdict
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 from omegaconf import OmegaConf
 from transformers import PreTrainedTokenizerBase
@@ -79,23 +79,41 @@ def hf_data_processor(
     extra_env_info = {"ground_truth": user_message[1]["content"]}
 
     message_log: LLMMessageLogType = []
-    user_message = {
+    
+    # Build conversation messages
+    conversation = []
+    if task_data_spec.system_prompt:
+        conversation.append({
+            "role": "system",
+            "content": task_data_spec.system_prompt,
+        })
+    
+    conversation.append({
         "role": "user",
         "content": task_data_spec.prompt.format(problem),
-    }
-    message: list[str] = tokenizer.apply_chat_template(  # type: ignore
-        [user_message],
+    })
+    
+    # Apply chat template to the full conversation
+    formatted_text = tokenizer.apply_chat_template(
+        conversation,
         tokenize=False,
         add_generation_prompt=True,
         add_special_tokens=False,
     )
-
-    user_message["token_ids"] = tokenizer(
-        message,
+    
+    # Tokenize the formatted text
+    token_ids = tokenizer(
+        formatted_text,
         return_tensors="pt",
         add_special_tokens=False,
     )["input_ids"][0]
-    user_message["content"] = message
+    
+    # Create a single user message entry with the full formatted conversation
+    user_message = {
+        "role": "user",
+        "content": formatted_text,
+        "token_ids": token_ids,
+    }
     message_log.append(user_message)
 
     length = sum(len(m["token_ids"]) for m in message_log)

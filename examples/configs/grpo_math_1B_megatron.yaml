@@ -3,12 +3,12 @@ defaults: "grpo_math_1B.yaml"
 
 grpo:
   num_prompts_per_step: 32
-  num_generations_per_prompt: 16
-  max_num_epochs: 1
+  num_generations_per_prompt: 32
+  max_num_epochs: 3
   max_num_steps: 1000000
   normalize_rewards: true
   use_leave_one_out_baseline: true
-  val_period: 10
+  val_period: 3
   val_at_start: false
   max_val_samples: 256
   val_batch_size: 256
@@ -24,8 +24,10 @@ loss_fn:
   ratio_clip_c: null
 
 checkpointing:
-  enabled: false
-  checkpoint_dir: "results/grpo_megatron"
+  enabled: true
+  checkpoint_dir: "/lustre/fsw/portfolios/coreai/users/ameliay/grpo_math_1B_hf_format_more_val"
+  model_save_format: "safetensors"
+  save_consolidated: true
   metric_name: "val_reward"
   higher_is_better: true
   keep_top_k: 3
@@ -33,14 +35,14 @@ checkpointing:
   checkpoint_must_save_by: null
 
 policy:
-  model_name: "Qwen/Qwen2.5-1.5B"
+  model_name: "nvidia/NVIDIA-Nemotron-Nano-12B-v2"
   tokenizer:
     name: ${policy.model_name} ## specify if you'd like to use a tokenizer different from the model's default
   train_global_batch_size: 512
   train_micro_batch_size: 4
   generation_batch_size: 64 # Only used when generating using megatron backend
   logprob_batch_size: 8
-  max_total_sequence_length: 512
+  max_total_sequence_length: 2048  # Increased to allow full CoT reasoning + decision
   precision: "bfloat16"
 
   dtensor_cfg:
@@ -147,7 +149,7 @@ policy:
 data:
   max_input_seq_length: ${policy.max_total_sequence_length} # upper bound, real truncation occurs at vllm.max_model_len
   prompt_file: "examples/prompts/cot.txt"
-  system_prompt_file: null
+  system_prompt_file: "examples/prompts/system_action_selection.txt"
   dataset_name: "OpenMathInstruct-2"
   shuffle: true
 
@@ -157,8 +159,8 @@ env:
 
 logger:
   log_dir: "logs"  # Base directory for all logs
-  num_val_samples_to_print: 0 # Number of validation samples to pretty print on terminal
-  wandb_enabled: false
+  num_val_samples_to_print: 1 # Number of validation samples to pretty print on terminal
+  wandb_enabled: True
   tensorboard_enabled: false
   mlflow_enabled: false  # Disable MLflow logging
   monitor_gpus: false  # If true, will monitor GPU usage and log to wandb and/or tensorboard

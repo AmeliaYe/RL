@@ -50,8 +50,8 @@ def prepare_openinstructmath2_dataset(
         "WARNING: For reproducible experiments, preprocess the dataset once and define your own HfDataset subclass that directly uses the preprocessed datasets."
     )
 
-    # Load the original dataset
-    original_ds = load_dataset("nvidia/OpenMathInstruct-2", split=split)
+    # Load the original /home/ameliay/RL/nemo_rl/data/hf_datasets/100_records_train_mixed.csv
+    original_ds = load_dataset("csv", data_files="/home/ameliay/RL/nemo_rl/data/hf_datasets/200_records_nemotron-nano-9b-v2-reasoning-thinking.csv", split="train")
 
     # Split into train and validation sets using HF's train_test_split
     split_ds = original_ds.train_test_split(test_size=test_size, seed=seed)
